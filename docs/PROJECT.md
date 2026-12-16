@@ -301,7 +301,7 @@ Files: `frontend/index.html`, `app.js`, `styles.css`.
 | `mongo` | `mongo:7` | **27018** → 27017 |
 | `api` | `backend/Dockerfile` (Python 3.12, uvicorn) | **8000** |
 
-Credentials (dev only): user `goldsheets` / password `goldsheets_dev`, DB `gold_sheets`.
+Credentials: set `MONGO_USERNAME`, `MONGO_PASSWORD`, `MONGO_URI`, and (for host tools) `MONGO_URI_HOST` in local `.env` (see `.env.example`). Never commit real passwords.
 
 **Why 27018?** Host Mongo / Compass often already uses 27017; mapping to 27018 avoids auth conflicts. Inside the Compose network the API still uses `mongo:27017`.
 
@@ -309,6 +309,7 @@ Credentials (dev only): user `goldsheets` / password `goldsheets_dev`, DB `gold_
 
 ```powershell
 cd "C:\Users\kinagia\Desktop\Gold Sheets"
+copy .env.example .env   # fill MONGO_* (and SF_* if using Salesforce)
 docker compose up -d --build
 ```
 
@@ -317,18 +318,17 @@ Health: http://localhost:8000/health
 
 ### Import data (host Python + pymongo)
 
-Use **27018** when talking to Compose Mongo from the host:
+Use **27018** when talking to Compose Mongo from the host (`MONGO_URI_HOST` in `.env`):
 
 ```powershell
 # SFXL
-python mongo/import/import_sfxl.py --mongo-uri "mongodb://goldsheets:goldsheets_dev@localhost:27018/?authSource=admin"
+python mongo/import/import_sfxl.py --mongo-uri $env:MONGO_URI_HOST
 
 # Prior GS (all GS - *.xlsx/xlsm in project root, or pass --files)
-python mongo/import/import_prior_gs.py --mongo-uri "mongodb://goldsheets:goldsheets_dev@localhost:27018/?authSource=admin"
+python mongo/import/import_prior_gs.py --mongo-uri $env:MONGO_URI_HOST
 ```
 
-Compass URI (same):  
-`mongodb://goldsheets:goldsheets_dev@localhost:27018/?authSource=admin`
+Compass URI: same value as `MONGO_URI_HOST` in your local `.env`.
 
 ### P1 script (optional, without Docker)
 

@@ -27,18 +27,19 @@ Salesforce cutover guide: [docs/salesforce-integration.md](docs/salesforce-integ
 
 ```powershell
 cd "C:\Users\kinagia\Desktop\Gold Sheets"
+copy .env.example .env   # then set MONGO_PASSWORD / MONGO_URI (and SF_* as needed)
 docker compose up -d --build
 ```
 
 - App: http://localhost:8000  
 - Health: http://localhost:8000/health  
-- Mongo from host: `localhost:27018` (user `goldsheets` / pass `goldsheets_dev`)
+- Mongo from host: `localhost:27018` (credentials from your local `.env` — never committed)
 
 Import Excel sources (files stay local; not in git):
 
 ```powershell
-python mongo/import/import_sfxl.py --mongo-uri "mongodb://goldsheets:goldsheets_dev@localhost:27018/?authSource=admin"
-python mongo/import/import_prior_gs.py --mongo-uri "mongodb://goldsheets:goldsheets_dev@localhost:27018/?authSource=admin"
+python mongo/import/import_sfxl.py --mongo-uri $env:MONGO_URI_HOST
+python mongo/import/import_prior_gs.py --mongo-uri $env:MONGO_URI_HOST
 ```
 
 ## Architecture (short)

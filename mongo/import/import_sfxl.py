@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -49,12 +50,18 @@ def main() -> int:
     )
     p.add_argument(
         "--mongo-uri",
-        default="mongodb://goldsheets:goldsheets_dev@localhost:27017/?authSource=admin",
+        default=os.environ.get("MONGO_URI_HOST")
+        or os.environ.get("MONGO_URI")
+        or "",
+        help="Mongo URI (default: MONGO_URI_HOST or MONGO_URI from env)",
     )
     p.add_argument("--db", default="gold_sheets")
     p.add_argument("--collection", default="sfxl_accounts")
     args = p.parse_args()
 
+    if not args.mongo_uri:
+        print("ERROR: set --mongo-uri or MONGO_URI_HOST / MONGO_URI in the environment")
+        return 1
     if not args.sfxl.exists():
         print(f"ERROR: file not found: {args.sfxl}")
         return 1

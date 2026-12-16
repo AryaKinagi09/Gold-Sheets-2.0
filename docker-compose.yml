@@ -5,9 +5,9 @@ services:
     ports:
       - "27018:27017"
     environment:
-      MONGO_INITDB_ROOT_USERNAME: goldsheets
-      MONGO_INITDB_ROOT_PASSWORD: goldsheets_dev
-      MONGO_INITDB_DATABASE: gold_sheets
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USERNAME:-goldsheets}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:?Set MONGO_PASSWORD in .env}
+      MONGO_INITDB_DATABASE: ${MONGO_DB:-gold_sheets}
     volumes:
       - mongo_data:/data/db
 
@@ -19,8 +19,8 @@ services:
     ports:
       - "8000:8000"
     environment:
-      MONGO_URI: mongodb://goldsheets:goldsheets_dev@mongo:27017/?authSource=admin
-      MONGO_DB: gold_sheets
+      MONGO_URI: ${MONGO_URI:?Set MONGO_URI in .env}
+      MONGO_DB: ${MONGO_DB:-gold_sheets}
       # mongo (default) | salesforce — set DATA_SOURCE in project .env to flip
       DATA_SOURCE: ${DATA_SOURCE:-mongo}
       PDF_TEMPLATE: /data/template.pdf
