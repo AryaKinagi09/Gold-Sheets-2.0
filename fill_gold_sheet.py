@@ -127,42 +127,101 @@ BLOCK_VALUE_LOGICALS = frozenset(
 # Uniform appearance for populated fields (Helvetica — primary form font in the 2.0 template).
 UNIFORM_FIELD_FONT = "Helv"
 BOLD_FIELD_FONT = "HeBo"  # Helvetica-Bold — available in template /DR
-UNIFORM_FIELD_SIZE = 10
+UNIFORM_FIELD_SIZE = 11
 UNIFORM_FIELD_SIZE_LARGE = 12
-UNIFORM_FIELD_SIZE_STAT = 14  # Builder_Rank, Annual_Closings, National_ASP, Spec_Percent (+2pt)
+UNIFORM_FIELD_SIZE_STAT = 14  # Builder snapshot chips (~45pt tall)
+# Thin header chips are ~12–15pt tall — fit close to box height without clipping.
+UNIFORM_FIELD_SIZE_HEADER = 10
 DA_BLACK_10 = f"/{UNIFORM_FIELD_FONT} {UNIFORM_FIELD_SIZE} Tf 0 g"
 DA_BLACK_12 = f"/{UNIFORM_FIELD_FONT} {UNIFORM_FIELD_SIZE_LARGE} Tf 0 g"
 DA_BLACK_14 = f"/{UNIFORM_FIELD_FONT} {UNIFORM_FIELD_SIZE_STAT} Tf 0 g"
-DA_WHITE_10 = f"/{UNIFORM_FIELD_FONT} {UNIFORM_FIELD_SIZE} Tf 1 1 1 rg"
+DA_WHITE_10 = f"/{UNIFORM_FIELD_FONT} {UNIFORM_FIELD_SIZE_HEADER} Tf 1 1 1 rg"
 DA_WHITE_12 = f"/{UNIFORM_FIELD_FONT} {UNIFORM_FIELD_SIZE_LARGE} Tf 1 1 1 rg"
 
-# White text on dark header bar (match template /DA).
+# White text on dark header bar (template /DA uses `1 1 1 rg` for these).
+WHITE_HEADER_LOGICALS = frozenset(
+    {
+        "Headquarters",
+        "Ownership_Structure",
+        "Website_URL",
+        "Market_Facing_Position",
+        "Account_SF",
+        "NAM_Name",
+        "NAM_Email",
+        "NAM Name",
+        "NAM Email",
+        "Date",
+        "Builder_Name",
+        "Builder Name",
+        "Builder_Division",
+        "Builder Division",
+    }
+)
 WHITE_FIELD_DA: dict[str, str] = {
-    "Headquarters": DA_WHITE_10,
-    "Website_URL": DA_WHITE_10,
-    "Market_Facing_Position": DA_WHITE_10,
-    "NAM_Name": DA_WHITE_10,
-    "NAM_Email": DA_WHITE_10,
-    "Date": DA_WHITE_10,
+    logical: DA_WHITE_10 for logical in WHITE_HEADER_LOGICALS
 }
 
-GROWTH_STRAT_LABELS = frozenset(
-    {"Growth_Strat_1", "Growth_Strat_2", "Growth_Strat_3", "Growth_Strat_4"}
+# Thin single-line header chips (~12–15pt tall).
+CHIP_HEADER_LOGICALS = frozenset(
+    {
+        "Ownership_Structure",
+        "Headquarters",
+        "Website_URL",
+        "Account_SF",
+        "NAM_Name",
+        "NAM_Email",
+        "NAM Name",
+        "NAM Email",
+        "Date",
+    }
 )
 
-# Stat row fields at 14pt black (+2pt from prior 12pt).
-LARGE_TEXT_LOGICALS = frozenset(
+# Shortest chips clip at ~11pt — keep these a notch smaller.
+# Date is sized separately: corporate box is ~13pt tall, division ~22pt.
+ULTRA_TIGHT_CHIP_LOGICALS = frozenset(
+    {
+        "Ownership_Structure",
+    }
+)
+
+# Slightly taller header row (Market Facing ~25pt).
+MID_HEADER_LOGICALS = frozenset(
+    {
+        "Market_Facing_Position",
+    }
+)
+
+# Builder Snapshot value boxes (~45pt) — large readable type.
+SNAPSHOT_VALUE_LOGICALS = frozenset(
     {
         "Builder_Rank",
+        "Strategic_Tier",
+        "Supplier_Status",
         "Annual_Closings",
         "National_ASP",
+        "Annual_HHT_Units",
+        "HHT_Revenue",
         "Spec_Percent",
     }
 )
 
+GROWTH_STRAT_LABELS = frozenset(
+    {
+        "Growth_Strat_1",
+        "Growth_Strat_2",
+        "Growth_Strat_3",
+        "Growth_Strat_4",
+        "Growth_Strat_5",
+    }
+)
+
+# Stat / snapshot row fields — large black type.
+LARGE_TEXT_LOGICALS = frozenset(SNAPSHOT_VALUE_LOGICALS)
+
 # PDF AcroForm field name candidates (template naming has drifted slightly)
 PDF_FIELD_CANDIDATES: dict[str, list[str]] = {
     "Builder_Name": ["Builder_Name", "Builder Name"],
+    "Builder_Division": ["Builder Division", "Builder_Division"],
     "Headquarters": ["Headquarters", "HQ", "Headquaters"],
     "Website_URL": ["Website_URL", "Website URL", "Website"],
     "Market_Facing_Position": [
@@ -185,6 +244,20 @@ PDF_FIELD_CANDIDATES: dict[str, list[str]] = {
     "Pricing_Actions": ["Pricing_Actions", "Pricing Actions"],
     "National_Pricing": ["National_Pricing", "National Pricing"],
     "Special_Terms": ["Special_Terms", "Special Terms"],
+    "Ownership_Structure": ["Ownership_Structure", "Ownership Structure"],
+    "Strategic_Tier": ["Strategic_Tier", "Strategic Tier"],
+    "Supplier_Status": ["Supplier_Status", "Supplier Status"],
+    "Annual_HHT_Units": ["Annual_HHT_Units", "Annual HHT Units"],
+    "HHT_Revenue": ["HHT_Revenue", "HHT Revenue"],
+    # Do NOT alias to "AC Divisions" — that widget is the division snapshot field.
+    "Regions": ["Regions"],
+    "Account_SF": ["Account_SF", "Account SF", "Account"],
+    "IR": ["IR"],
+    "Total_Communities": ["Total Communities 1", "Total_Communities"],
+    "ASP_1": ["ASP 1"],
+    "Average_Sq_Footage": ["Average Square Footage 1"],
+    # Do not fall back to Text333/Text444/Text555 — those are division-page
+    # fireplace % / threat-level widgets (Liz MVP mapping).
     "GrowthStrat1_Text": [
         "GrowthStrat1_Text",
         "GrowthStrat1_Text1",
@@ -193,27 +266,180 @@ PDF_FIELD_CANDIDATES: dict[str, list[str]] = {
     "GrowthStrat2_Text": [
         "GrowthStrat2_Text",
         "GrowthStrat2_Text2",
-        "Text444",
     ],
     "GrowthStrat3_Text": [
         "GrowthStrat3_Text",
         "GrowthStrat3_Text3",
-        "Text333",
     ],
     "GrowthStrat4_Text": [
         "GrowthStrat4_Text",
         "GrowthStrat4_Text4",
-        "Text555",
     ],
+    "GrowthStrat5_Text": ["GrowthStrat5_Text", "Text888"],
     "Growth_Strat_1": ["Growth_Strat_1", "Growth Strat 1", "Growth_Strat 1"],
     "Growth_Strat_2": ["Growth_Strat_2", "Growth Strat 2", "Growth_Strat 2"],
     "Growth_Strat_3": ["Growth_Strat_3", "Growth Strat 3", "Growth_Strat 3"],
     "Growth_Strat_4": ["Growth_Strat_4", "Growth Strat 4", "Growth Strat 4"],
+    "Growth_Strat_5": ["Growth_Strat_5", "Growth Strat 5", "Growth Strat 5"],
     "Divisions_1": ["Divisions_1", "Divisions"],
     "Divisions_2": ["Divisions_2", "Divisions 2"],
     "Divisions_3": ["Divisions_3", "Divisions 3"],
     "Divisions_4": ["Divisions_4", "Divisions 4"],
     "Total_D": ["Total_D", "Total D", "Total_D "],
+    "Home_Series1": ["Home_Series1"],
+    "Home_Series2": ["Home_Series2"],
+    "Home_Series3": ["Home_Series3"],
+    "Home_Series4": ["Home_Series4"],
+    "Home_Type1": ["Home_Type1"],
+    "Home_Type2": ["Home_Type2"],
+    "Home_Type3": ["Home_Type3"],
+    "Home_Type4": ["Home_Type4"],
+    "Percent_of_Home_Sales1": ["Percent_of_Home_Sales1"],
+    "Percent_of_Home_Sales2": ["Percent_of_Home_Sales2"],
+    "Percent_of_Home_Sales3": ["Percent_of_Home_Sales3"],
+    "Percent_of_Home_Sales4": ["Percent_of_Home_Sales4"],
+    "Product_SKURow1": ["Product_SKURow1"],
+    "Product_SKURow2": ["Product_SKURow2", "Product SKURow2"],
+    "Product_SKURow3": ["Product_SKURow3"],
+    "Product_SKURow4": ["Product_SKURow4"],
+    "Product_SKURow5": ["Product_SKURow5"],
+    "Product_SKURow6": ["Product_SKURow6"],
+    "Product_SKURow7": ["Product_SKURow7"],
+    "Product_SKURow8": ["Product_SKURow8"],
+    "Product_SKURow9": ["Product_SKURow9"],
+    "Product_SKURow10": ["Product_SKURow10"],
+    "Product_SeriesRow1": ["Product_SeriesRow1"],
+    "Product_SeriesRow2": ["Product_SeriesRow2", "Product _SeriesRow2"],
+    "Product_SeriesRow3": ["Product_SeriesRow3"],
+    "Product_SeriesRow4": ["Product_SeriesRow4"],
+    "Product_SeriesRow5": ["Product_SeriesRow5"],
+    "Product_SeriesRow6": ["Product_SeriesRow6"],
+    "Product_SeriesRow7": ["Product_SeriesRow7"],
+    "Product_SeriesRow8": ["Product_SeriesRow8"],
+    "Product_SeriesRow9": ["Product_SeriesRow9"],
+    "Product_SeriesRow10": ["Product_SeriesRow10"],
+    "Percent_of_MixRow1": ["Percent_of_MixRow1"],
+    "Percent_of_MixRow2": ["Percent_of_MixRow2", " Product_of_MixRow2"],
+    "Percent_of_MixRow3": ["Percent_of_MixRow3"],
+    "Percent_of_MixRow4": ["Percent_of_MixRow4"],
+    "Percent_of_MixRow5": ["Percent_of_MixRow5"],
+    "Percent_of_MixRow6": ["Percent_of_MixRow6"],
+    "Percent_of_MixRow7": ["Percent_of_MixRow7"],
+    "Percent_of_MixRow8": ["Percent_of_MixRow8"],
+    "Percent_of_MixRow9": ["Percent_of_MixRow9"],
+    "Percent_of_MixRow10": ["Percent_of_MixRow10"],
+    # Division Home Series Portfolio (page 3) — Home Series + % of home sales
+    "Product_TypeRow1": ["Product TypeRow1"],
+    "Product_TypeRow2": ["Product TypeRow2"],
+    "Product_TypeRow3": ["Product TypeRow3"],
+    "Product_TypeRow4": ["Product TypeRow4"],
+    "Estimate_Percentage_Type1": ["5"],
+    "Estimate_Percentage_Type2": ["95"],
+    "Estimate_Percentage_Type3": ["0"],
+    "Estimate_Percentage_Type4": ["0_2"],
+    # HHT Fireplaces model column — template reuses "Allusion Slim 60Row1"
+    # on the first THREE visual rows. Do NOT fill these via field name;
+    # fill_pdf writes them top-to-bottom by widget position instead.
+    "Fireplace_Model_1": ["Allusion Slim 60Row1"],
+    "Fireplace_Model_2": ["Allusion Slim 60Row2"],
+    "Fireplace_Model_3": ["Allusion Slim 60Row3"],
+    "Fireplace_Model_4": ["Allusion Slim 60Row4"],
+    "Fireplace_Model_5": ["Allusion Slim 60Row5"],
+    "Fireplace_Model_6": ["Allusion Slim 60Row6"],
+    "Percent_of_Units_Sold_1": ["Text333"],
+    "Percent_of_Units_Sold_2": ["Text222"],
+    "Percent_of_Units_Sold_3": ["33Row1"],
+    "Percent_of_Units_Sold_4": ["33Row2"],
+    "Percent_of_Units_Sold_5": ["33Row3"],
+    "Percent_of_Units_Sold_6": ["33Row4"],
+    "FP_1": ["FP_1"],
+    "FP_2": ["FP_2"],
+    "FP_3": ["FP_3"],
+    "FP_4": ["FP_4"],
+    "Recco_1": ["Recco_1"],
+    "Recco_2": ["Recco_2"],
+    "Recco_3": ["Recco_3"],
+    "Recco_4": ["Recco_4"],
+    "Local_Action_PlanRow1": ["Local Action PlanRow1"],
+    "Local_Action_PlanRow2": ["Local Action PlanRow2"],
+    "Local_Action_PlanRow3": ["Local Action PlanRow3"],
+    "Local_Action_PlanRow4": ["Local Action PlanRow4"],
+    "Local_Action_PlanRow5": ["Local Action PlanRow5"],
+    "Talking_Points_Architecture": ["Talking PointsArchitecture and Design"],
+    "Talking_Points_Builder_Executive": ["Talking PointsBuilder Executive"],
+    "Talking_Points_Operations": ["Talking PointsOperations and Purchasing"],
+    "Talking_Points_Sales": ["Talking PointsSales and Marketing"],
+    "Target_Audience_ProfileRow1": ["Target_Audience_ProfileRow1"],
+    "Target_Audience_ProfileRow2": ["Target_Audience_ProfileRow2"],
+    "Target_Audience_ProfileRow3": ["Target_Audience_ProfileRow3"],
+    "Target_Audience_ProfileRow4": ["Target_Audience_ProfileRow4"],
+    "Builders_Product_PositioningRow1": [
+        "Builders_Product_Positioning_In_Their_Own_WordsRow1"
+    ],
+    "Builders_Product_PositioningRow2": [
+        "Builders_Product_Positioning_In_Their_Own_WordsRow2"
+    ],
+    "Builders_Product_PositioningRow3": [
+        "Builders_Product_Positioning_In_Their_Own_WordsRow3"
+    ],
+    "Builders_Product_PositioningRow4": [
+        "Builders_Product_Positioning_In_Their_Own_WordsRow4"
+    ],
+    "Known_Communities_1": [
+        "Known Communities Fireplace Is Currently Offered In67"
+    ],
+    "Known_Communities_2": [
+        "Known Communities Fireplace Is Currently Offered In33"
+    ],
+    "Known_Communities_3": [
+        "Known Communities Fireplace Is Currently Offered InRow3"
+    ],
+    "Known_Communities_4": [
+        "Known Communities Fireplace Is Currently Offered InRow4"
+    ],
+    "Known_Communities_5": [
+        "Known Communities Fireplace Is Currently Offered InRow5"
+    ],
+    "Known_Communities_6": [
+        "Known Communities Fireplace Is Currently Offered InRow6"
+    ],
+    "Completed_YNRow1": ["Completed YNRow1"],
+    "Completed_YNRow2": ["Completed YNRow22"],
+    "Completed_YNRow3": ["Completed YNRow33"],
+    "Completed_YNRow4": ["Completed YNRow44"],
+    "Completed_YNRow5": ["Completed YNRow54"],
+    "StandardRow1": ["StandardRow1"],
+    "StandardRow2": ["StandardRow2"],
+    "StandardRow3": ["StandardRow3"],
+    "StandardRow4": ["StandardRow4"],
+    "StandardRow5": ["StandardRow5"],
+    "StandardRow6": ["StandardRow6"],
+    "ToolsRow1": ["ToolsRow1"],
+    "ToolsRow2": ["ToolsRow2"],
+    "ToolsRow3": ["ToolsRow3"],
+    "ToolsRow4": ["ToolsRow4"],
+    "ToolsRow5": ["Tools Row 5", "ToolsRow5"],
+    "Builder1": ["Builder1"],
+    "Builder2": ["Builder2"],
+    "Builder3": ["Builder3"],
+    "Builder4": ["Builder4"],
+    "Builder5": ["Builder5"],
+    "Threat_Level_Builder1": ["Text41"],
+    "Threat_Level_Builder2": ["Text44"],
+    "Threat_Level_Builder3": ["Text444"],
+    "Threat_Level_Builder4": ["Text44444"],
+    "Threat_Level_Builder5": ["Text555"],
+    "BDM_Name": ["BDM Name", "BDM_Name"],
+    "BDM_Email": ["BDM Email", "BDM_Email"],
+    "Business_Partner_Name": ["Business Partner Name", "Business_Partner_Name"],
+    "Business_Partner_Email": ["Business Partner Email", "Business_Partner_Email"],
+    "AC_Divisions": ["AC Divisions", "AC_Divisions"],
+    "Average_Square_Footage1": ["Average Square Footage 1"],
+    "Total_Communities1": ["Total Communities 1"],
+    # Spaced header variants used on division pages (separate AcroForm fields)
+    "Builder Name": ["Builder Name"],
+    "NAM Name": ["NAM Name"],
+    "NAM Email": ["NAM Email"],
 }
 
 SFXL_COLUMN_ALIASES: dict[str, list[str]] = {
@@ -1533,26 +1759,80 @@ def list_pdf_fields(pdf_path: Path) -> dict[str, str]:
     return out
 
 
+# Logical fields that must write to every matching candidate (corp + division
+# pages use different AcroForm names for the same header value).
+MULTI_WRITE_LOGICALS: dict[str, list[str]] = {
+    "Builder_Name": ["Builder_Name", "Builder Name"],
+    "NAM_Name": ["NAM_Name", "NAM Name"],
+    "NAM_Email": ["NAM_Email", "NAM Email"],
+    "Date": ["Date"],
+    "Supplier_Status": ["Supplier_Status", "Supplier Status"],
+    "AC_Divisions": ["AC Divisions", "AC_Divisions"],
+    "ASP_1": ["ASP 1", "ASP_1"],
+    "Average_Square_Footage1": [
+        "Average Square Footage 1",
+        "Average_Square_Footage1",
+        "Average_Square_Footage 1",
+    ],
+    "Total_Communities1": [
+        "Total Communities 1",
+        "Total_Communities1",
+        "Total_Communities_1",
+    ],
+    "IR": ["IR"],
+}
+
+
 def resolve_pdf_field_names(available: Iterable[str]) -> dict[str, str]:
     """logical -> actual PDF field name present in the template."""
     avail = list(available)
     avail_l = {a.lower(): a for a in avail}
     resolved: dict[str, str] = {}
+    claimed: set[str] = set()
     for logical, candidates in PDF_FIELD_CANDIDATES.items():
         for cand in candidates:
+            hit: str | None = None
             if cand in avail:
-                resolved[logical] = cand
+                hit = cand
+            elif cand.lower() in avail_l:
+                hit = avail_l[cand.lower()]
+            if hit and hit not in claimed:
+                resolved[logical] = hit
+                claimed.add(hit)
                 break
-            if cand.lower() in avail_l:
-                resolved[logical] = avail_l[cand.lower()]
-                break
-        if logical not in resolved:
-            # soft contains match
+        if logical not in resolved and len(logical) > 3:
+            # Soft contains match — skip short keys (IR, 0, 5) to avoid collisions
             for a in avail:
+                if a in claimed:
+                    continue
                 if logical.lower() in a.lower() or a.lower() in logical.lower():
                     resolved[logical] = a
+                    claimed.add(a)
                     break
     return resolved
+
+
+def expand_multi_write_targets(
+    available: Iterable[str],
+    logical: str,
+    primary_actual: str | None,
+) -> list[str]:
+    """Return every PDF field name that should receive this logical's value."""
+    avail = set(available)
+    avail_l = {a.lower(): a for a in avail}
+    targets: list[str] = []
+    seen: set[str] = set()
+    candidates = MULTI_WRITE_LOGICALS.get(logical) or PDF_FIELD_CANDIDATES.get(
+        logical, []
+    )
+    for cand in candidates:
+        hit = cand if cand in avail else avail_l.get(cand.lower())
+        if hit and hit not in seen:
+            targets.append(hit)
+            seen.add(hit)
+    if primary_actual and primary_actual not in seen and primary_actual in avail:
+        targets.insert(0, primary_actual)
+    return targets
 
 
 def _set_need_appearances(writer: PdfWriter, needed: bool = True) -> None:
@@ -1704,17 +1984,19 @@ def fit_single_line_font_size(
     text: str,
     width: float,
     height: float,
-    min_size: float = 10.0,
+    min_size: float = 7.0,
     max_size: float = 20.0,
+    *,
+    height_ratio: float = 0.72,
 ) -> float:
     """Largest single-line font that fits the field box height (and width)."""
     s = norm(text)
     if not s:
-        return UNIFORM_FIELD_SIZE_LARGE
-    size = min(max_size, height * 0.82)
+        return min(max_size, UNIFORM_FIELD_SIZE_LARGE)
+    size = min(max_size, height * height_ratio)
     chars = len(s)
     if chars > 0:
-        width_cap = (width * 0.94) / (chars * 0.48)
+        width_cap = (width * 0.92) / (chars * 0.50)
         size = min(size, width_cap)
     return round(max(min_size, size), 1)
 
@@ -1822,6 +2104,31 @@ PROGRAM_DETAIL_FIELDS = frozenset(
         "Pricing_Actions",
         "National_Pricing",
         "Special_Terms",
+        "Talking_Points_Architecture",
+        "Talking_Points_Builder_Executive",
+        "Talking_Points_Operations",
+        "Talking_Points_Sales",
+        "Local_Action_PlanRow1",
+        "Local_Action_PlanRow2",
+        "Local_Action_PlanRow3",
+        "Local_Action_PlanRow4",
+        "Local_Action_PlanRow5",
+        "FP_1",
+        "FP_2",
+        "FP_3",
+        "FP_4",
+        "Recco_1",
+        "Recco_2",
+        "Recco_3",
+        "Recco_4",
+        "Target_Audience_ProfileRow1",
+        "Target_Audience_ProfileRow2",
+        "Target_Audience_ProfileRow3",
+        "Target_Audience_ProfileRow4",
+        "Builders_Product_PositioningRow1",
+        "Builders_Product_PositioningRow2",
+        "Builders_Product_PositioningRow3",
+        "Builders_Product_PositioningRow4",
     }
 )
 
@@ -1831,6 +2138,7 @@ GROWTH_TEXT_FIELDS = frozenset(
         "GrowthStrat2_Text",
         "GrowthStrat3_Text",
         "GrowthStrat4_Text",
+        "GrowthStrat5_Text",
     }
 )
 
@@ -1869,7 +2177,7 @@ def divisions_font_size(
     max_from_width = (width * 0.94) / (chars * 0.48)
     if max_from_width > 0:
         size = min(size, max_from_width)
-    return round(max(7.5, min(13.0, size)), 1)
+    return round(max(9.0, min(14.5, size)), 1)
 
 
 def _parse_da(da: Any) -> tuple[str, float]:
@@ -1898,6 +2206,33 @@ def _widget_size_for_field(writer: PdfWriter, field_name: str) -> tuple[float, f
     for widget in _iter_widgets_named(writer, field_name):
         return _rect_size(widget.get("/Rect"))
     return 140.0, 330.0
+
+
+def _apply_date_fonts_per_widget(writer: PdfWriter, value: str) -> None:
+    """
+    'Date' is one AcroForm name with different-sized widgets on corp vs division
+    pages. Size each widget from its own box so division Last Updated can be
+    larger without clipping the shorter corporate chip.
+    """
+    text = str(value or "").strip()
+    if not text:
+        return
+    for widget in _iter_widgets_named(writer, "Date"):
+        width, height = _rect_size(widget.get("/Rect"))
+        font_size = fit_single_line_font_size(
+            text,
+            width,
+            height,
+            min_size=8.0,
+            max_size=12.0,
+            height_ratio=0.72,
+        )
+        da = make_field_da(font_size, white=True)
+        widget[NameObject("/V")] = TextStringObject(text)
+        widget[NameObject("/DA")] = TextStringObject(da)
+        if "/AP" in widget:
+            del widget[NameObject("/AP")]
+
 
 
 def _uniform_divisions_font_size(
@@ -1940,8 +2275,10 @@ def da_for_logical(
         return make_field_da(font_size or UNIFORM_FIELD_SIZE, white=True, bold=True)
     if logical == "Builder_Name":
         return make_field_da(font_size or UNIFORM_FIELD_SIZE_LARGE, white=True)
-    if logical in WHITE_FIELD_DA:
-        return WHITE_FIELD_DA[logical]
+    if logical in WHITE_HEADER_LOGICALS:
+        return make_field_da(
+            font_size or UNIFORM_FIELD_SIZE_HEADER, white=True
+        )
     if font_size is not None:
         return make_field_da(font_size)
     if logical in LARGE_TEXT_LOGICALS:
@@ -1980,7 +2317,7 @@ def apply_field_text_styles(
         width, height = _widget_size_for_field(writer, actual)
         program_sizes.append(
             auto_fit_font_size(
-                text, width, height, base_size=UNIFORM_FIELD_SIZE, min_size=8.0
+                text, width, height, base_size=UNIFORM_FIELD_SIZE, min_size=10.5
             )
         )
     if program_sizes:
@@ -1997,7 +2334,7 @@ def apply_field_text_styles(
         width, height = _widget_size_for_field(writer, actual)
         growth_sizes.append(
             auto_fit_font_size(
-                text, width, height, base_size=UNIFORM_FIELD_SIZE, min_size=8.0
+                text, width, height, base_size=UNIFORM_FIELD_SIZE, min_size=10.5
             )
         )
     if growth_sizes:
@@ -2020,6 +2357,57 @@ def apply_field_text_styles(
             width, height = _widget_size_for_field(writer, actual)
             font_size = fit_single_line_font_size(text, width, height)
             builder_name_font = font_size
+        elif logical in ULTRA_TIGHT_CHIP_LOGICALS:
+            # Ownership box clips at ~11pt — stay under ascent.
+            text = values.get(logical, "")
+            width, height = _widget_size_for_field(writer, actual)
+            font_size = fit_single_line_font_size(
+                text,
+                width,
+                height,
+                min_size=7.0,
+                max_size=8.5,
+                height_ratio=0.62,
+            )
+        elif logical == "Date":
+            # Per-widget sizing applied later in _apply_date_fonts_per_widget.
+            font_size = UNIFORM_FIELD_SIZE_HEADER
+        elif logical in CHIP_HEADER_LOGICALS:
+            # Thin chips (~13pt tall): fill most of the box height.
+            text = values.get(logical, "")
+            width, height = _widget_size_for_field(writer, actual)
+            font_size = fit_single_line_font_size(
+                text,
+                width,
+                height,
+                min_size=8.0,
+                max_size=11.0,
+                height_ratio=0.88,
+            )
+        elif logical in MID_HEADER_LOGICALS or (
+            logical in WHITE_HEADER_LOGICALS and logical not in CHIP_HEADER_LOGICALS
+        ):
+            text = values.get(logical, "")
+            width, height = _widget_size_for_field(writer, actual)
+            font_size = fit_single_line_font_size(
+                text,
+                width,
+                height,
+                min_size=9.0,
+                max_size=13.0,
+                height_ratio=0.78,
+            )
+        elif logical in SNAPSHOT_VALUE_LOGICALS:
+            text = values.get(logical, "")
+            width, height = _widget_size_for_field(writer, actual)
+            font_size = fit_single_line_font_size(
+                text,
+                width,
+                height,
+                min_size=11.0,
+                max_size=UNIFORM_FIELD_SIZE_STAT,
+                height_ratio=0.55,
+            )
         elif logical in DIVISION_FIELDS and divisions_font is not None:
             font_size = divisions_font
         elif logical in PROGRAM_DETAIL_FIELDS and body_font is not None:
@@ -2031,7 +2419,7 @@ def apply_field_text_styles(
             width, height = _widget_size_for_field(writer, actual)
             base = UNIFORM_FIELD_SIZE_STAT if logical in LARGE_TEXT_LOGICALS else UNIFORM_FIELD_SIZE
             font_size = auto_fit_font_size(
-                text, width, height, base_size=base, min_size=8.0
+                text, width, height, base_size=base, min_size=9.5
             )
         elif logical in LARGE_TEXT_LOGICALS:
             font_size = UNIFORM_FIELD_SIZE_STAT
@@ -2165,6 +2553,110 @@ def _drop_widget_appearances(writer: PdfWriter) -> None:
             clear(annot)
 
 
+def _widget_field_name(annot: Any) -> str:
+    """Fully-qualified AcroForm name for a widget annotation."""
+    parts: list[str] = []
+    cur = annot
+    seen: set[int] = set()
+    while cur is not None:
+        cid = id(cur)
+        if cid in seen:
+            break
+        seen.add(cid)
+        title = cur.get("/T")
+        if title:
+            parts.append(str(title))
+        parent = cur.get("/Parent")
+        if parent is None:
+            break
+        try:
+            cur = parent.get_object()
+        except Exception:
+            break
+    parts.reverse()
+    return ".".join(parts) if parts else ""
+
+
+def _write_acrobat_widget(
+    widget: Any,
+    value: str,
+    da: str,
+    *,
+    multiline: bool = False,
+) -> None:
+    """Write /V and /DA onto one widget (and its parent field, if any)."""
+    targets = [widget]
+    parent = widget.get("/Parent")
+    if parent is not None:
+        try:
+            targets.append(parent.get_object())
+        except Exception:
+            pass
+    for target in targets:
+        target[NameObject("/V")] = TextStringObject(value)
+        target[NameObject("/DA")] = TextStringObject(da)
+        if multiline:
+            flags = int(target.get("/Ff") or 0) | _MULTILINE_FLAG
+            target[NameObject("/Ff")] = NumberObject(flags)
+        # Drop stale appearance so NeedAppearances redraws this widget's text
+        if "/AP" in target:
+            del target[NameObject("/AP")]
+
+
+def _iter_fireplace_model_widgets(writer: PdfWriter) -> list[Any]:
+    """
+    Allusion model-column widgets top→bottom.
+
+    The MVP template wrongly reuses the name 'Allusion Slim 60Row1' on the
+    first three visual rows, then Row2/Row3/Row4 for rows 4–6. Sorting by
+    vertical position is the only reliable mapping to Fireplace Model 1–6.
+    """
+    found: list[tuple[float, float, Any]] = []
+    for page in writer.pages:
+        for annot_ref in page.get("/Annots") or []:
+            try:
+                annot = annot_ref.get_object()
+            except Exception:
+                continue
+            name = _widget_field_name(annot)
+            leaf = name.split(".")[-1] if name else ""
+            if not (
+                leaf.startswith("Allusion Slim 60Row")
+                or leaf.startswith("Allusion_Slim_60Row")
+            ):
+                continue
+            rect = annot.get("/Rect")
+            if not rect:
+                continue
+            try:
+                y_top = max(float(rect[1]), float(rect[3]))
+                x_left = min(float(rect[0]), float(rect[2]))
+            except Exception:
+                continue
+            found.append((y_top, x_left, annot))
+    found.sort(key=lambda t: (-t[0], t[1]))
+    return [annot for _, _, annot in found]
+
+
+def fill_fireplace_models_by_position(
+    writer: PdfWriter,
+    field_values: dict[str, str],
+) -> int:
+    """Map Fireplace_Model_1..6 onto Allusion widgets in visual row order."""
+    widgets = _iter_fireplace_model_widgets(writer)
+    if not widgets:
+        return 0
+    da = f"/{UNIFORM_FIELD_FONT} {UNIFORM_FIELD_SIZE} Tf 0 g"
+    written = 0
+    for i, widget in enumerate(widgets[:6]):
+        value = str(field_values.get(f"Fireplace_Model_{i + 1}") or "").strip()
+        if not value:
+            continue
+        _write_acrobat_widget(widget, value, da, multiline=False)
+        written += 1
+    return written
+
+
 def _write_acrobat_field(
     writer: PdfWriter,
     field_name: str,
@@ -2179,19 +2671,7 @@ def _write_acrobat_field(
     Those two have to carry the same text, or a field looks blank until clicked.
     """
     for widget in _iter_widgets_named(writer, field_name):
-        targets = [widget]
-        parent = widget.get("/Parent")
-        if parent is not None:
-            try:
-                targets.append(parent.get_object())
-            except Exception:
-                pass
-        for target in targets:
-            target[NameObject("/V")] = TextStringObject(value)
-            target[NameObject("/DA")] = TextStringObject(da)
-            if multiline:
-                flags = int(target.get("/Ff") or 0) | _MULTILINE_FLAG
-                target[NameObject("/Ff")] = NumberObject(flags)
+        _write_acrobat_widget(widget, value, da, multiline=multiline)
 
 
 def fill_pdf(
@@ -2219,19 +2699,41 @@ def fill_pdf(
     resolved = resolve_pdf_field_names(available)
 
     pdf_update: dict[str, str] = {}
+    logical_by_actual: dict[str, str] = {}
     unresolved: list[str] = []
+    # Fireplace models use duplicate AcroForm names — filled by position later.
+    fireplace_logicals = {f"Fireplace_Model_{i}" for i in range(1, 7)}
     for logical, value in field_values.items():
-        actual = resolved.get(logical)
-        if not actual:
+        if logical in fireplace_logicals:
+            continue
+        text = "" if value is None else str(value)
+        if not text.strip():
+            # Skip empties so we don't blank widgets another logical owns.
+            if logical not in resolved and logical not in MULTI_WRITE_LOGICALS:
+                unresolved.append(logical)
+            continue
+        targets = expand_multi_write_targets(
+            available, logical, resolved.get(logical)
+        )
+        if not targets:
             unresolved.append(logical)
             continue
-        pdf_update[actual] = "" if value is None else str(value)
+        for actual in targets:
+            # First writer wins when two logicals share a widget name.
+            if actual in pdf_update:
+                continue
+            # Never blast Allusion model cells via shared name — positional fill.
+            if str(actual).startswith("Allusion Slim 60") or str(actual).startswith(
+                "Allusion_Slim_60"
+            ):
+                continue
+            pdf_update[actual] = text
+            logical_by_actual[actual] = logical
 
     # One explicit size per body section. Font size 0 makes Acrobat auto-size
     # each box, so a short line draws larger than a long one.
     apply_field_text_styles(writer, resolved, field_values.keys(), field_values)
 
-    logical_by_actual = {actual: logical for logical, actual in resolved.items()}
     plain_update: dict[str, str] = {}
     for actual, value in pdf_update.items():
         _font_name, font_size = _font_from_widget(writer, actual)
@@ -2255,7 +2757,14 @@ def fill_pdf(
                 auto_regenerate=True,
             )
 
+    # After name-based fill: write Fireplace Model 1–6 top→bottom so the three
+    # widgets that share "Allusion Slim 60Row1" each get a distinct value.
+    n_fp = fill_fireplace_models_by_position(writer, field_values)
+    if n_fp:
+        print(f"  Fireplace models written by row position: {n_fp}")
+
     apply_field_text_styles(writer, resolved, field_values.keys(), field_values)
+    _apply_date_fonts_per_widget(writer, field_values.get("Date", ""))
 
     # When keeping the full PDF, drop baked APs and let Acrobat redraw from /DA.
     # When trimming to corporate/division pages, KEEP appearances — otherwise

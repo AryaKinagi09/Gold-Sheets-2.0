@@ -2,46 +2,70 @@
 
 Internal tool to generate **Gold Sheet 2.0 (Internal)** PDFs from builder account data and prior Gold Sheet content.
 
+**Full write-up of everything built so far:** [docs/PROJECT.md](docs/PROJECT.md)
+
 ## Goal
 
-Reduce manual assembly of Gold Sheets by automating field fill from known sources, with a clear path from a local script → containerized app → Salesforce-backed data → AI-assisted content.
+Reduce manual assembly of Gold Sheets by automating field fill from known sources:
 
-## Phases
+**Local script (P1) → containerized app + Mongo (P2) → Salesforce via one DataAccess swap → AI-assisted content (P3).**
 
-### P1 — Script (current foundation)
-- Local Python script (`fill_gold_sheet.py`)
-- Inputs:
-  - **SFXL**: Builder Accounts Salesforce Report (`.xlsx`)
-  - **PGS**: Prior Gold Sheet workbook (`.xlsx` / `.xlsm`)
-  - **Template**: Gold Sheet 2.0 Internal fillable PDF
-- Output: filled PDF (+ optional JSON preview)
-- Status: working for multiple builders; QA / edge cases still manual
+## Current status (P2)
 
-### P2 — Containerized application (in progress)
-- Dockerized stack: API + simple frontend + database
-- **MongoDB stand-ins** for the two generation sources until Salesforce access is finalized:
-  1. Salesforce-like account / division rows (SFXL)
-  2. Prior Gold Sheet–like structured fields (PGS)
-- UI: select a **builder**, then one / many / **all regions** under that builder; generate Gold Sheet(s)
-- Reuses existing fill logic from P1 (adapted to read Mongo instead of Excel where needed)
-- Later in P2: replace Mongo stand-ins with real Salesforce pull (query or report + API), per IT guidance
+| Capability | Status |
+|------------|--------|
+| Docker Compose (API + Mongo) | Working |
+| Corporate PDF (pages 1–2) | Working |
+| Division PDF (pages 3–4) | Working (shared header; body fields mostly unmapped) |
+| Mongo stand-ins for SFXL + Prior GS | Working |
+| Salesforce `DataAccess` + cutover wiring | Ready — flip `DATA_SOURCE=salesforce` after field map + QA auth |
+| AI (P3) | Planned |
 
-### P3 — AI integration (planned)
-- Assist with collection, summarization, and inference for fields that are not direct lookups
-- Human review / QA remains part of the production process
+Salesforce cutover guide: [docs/salesforce-integration.md](docs/salesforce-integration.md)
 
-## Architecture (P2 target)
+## Quick start
 
-| Service    | Role |
-|-----------|------|
-| Frontend  | Builder + region selection; trigger generate; download results |
-| API       | Orchestrates generation using P1 logic |
-| MongoDB   | Temporary stand-in for SFXL + Prior GS sources |
-| PDF template | Packaged with the app or mounted as a volume |
+```powershell
+cd "C:\Users\kinagia\Desktop\Gold Sheets"
+docker compose up -d --build
+```
 
-## Local development (P2)
+- App: http://localhost:8000  
+- Health: http://localhost:8000/health  
+- Mongo from host: `localhost:27018` (user `goldsheets` / pass `goldsheets_dev`)
 
-*(Commands will be filled in as Docker Compose is added.)*
+Import Excel sources (files stay local; not in git):
 
-```bash
-docker compose up --build
+```powershell
+python mongo/import/import_sfxl.py --mongo-uri "mongodb://goldsheets:goldsheets_dev@localhost:27018/?authSource=admin"
+python mongo/import/import_prior_gs.py --mongo-uri "mongodb://goldsheets:goldsheets_dev@localhost:27018/?authSource=admin"
+```
+
+## Architecture (short)
+
+| Piece | Role |
+|-------|------|
+| `frontend/` | Corporate / Divisions UI |
+| `backend/app/` | FastAPI + generate orchestration |
+| `fill_gold_sheet.py` | Shared Excel extract + PDF fill |
+| MongoDB | Temporary SFXL + Prior GS store |
+| `DataAccess` | Only place to swap Mongo → Salesforce later |
+
+Details: [docs/PROJECT.md](docs/PROJECT.md) · [docs/data-access.md](docs/data-access.md)
+
+## Repo layout
+
+```
+fill_gold_sheet.py      # P1 fill engine
+backend/                # FastAPI + Dockerfile
+frontend/               # Static UI
+mongo/import/           # SFXL + Prior GS importers
+docs/                   # Project documentation
+docker-compose.yml
+```
+
+PDFs, Excel workbooks, `shea_mapping.json`, and `outputs/` are gitignored.
+
+## GitHub
+
+https://github.com/AryaKinagi09/Gold-Sheets-2.0

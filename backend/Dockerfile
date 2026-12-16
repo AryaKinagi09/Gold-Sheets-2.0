@@ -9,8 +9,11 @@ RUN pip install --no-cache-dir \
     --trusted-host pypi.python.org \
     -r requirements.txt
 
-COPY fill_gold_sheet.py .    
+COPY fill_gold_sheet.py .
 COPY backend/app ./app
+COPY backend/config ./config
+
+ENV SF_FIELD_MAP=/app/config/sf_field_map.json
 
 EXPOSE 8000
 

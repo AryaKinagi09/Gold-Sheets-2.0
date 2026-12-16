@@ -1,12 +1,13 @@
-"""Build Gold Sheet field values from Mongo (via DataAccess) and fill the PDF."""
+"""Build Gold Sheet field values from DataAccess docs and fill the PDF."""
 
 from __future__ import annotations
 
+import os
 import re
 import zipfile
 from datetime import date
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Callable, Literal
 
 from fill_gold_sheet import (
     SfxlRow,
@@ -20,10 +21,10 @@ from fill_gold_sheet import (
     normalize_display_casing,
     sfxl_get,
 )
+from fill_gold_sheet import builder_core_name
 
 SheetType = Literal["corporate", "division"]
 
-# 0-based page indices in the 4-page Gold Sheet 2.0 template
 CORPORATE_PAGES = [0, 1]
 DIVISION_PAGES = [2, 3]
 
@@ -54,6 +55,75 @@ def _pick_corporate_row(
     return rows[0] if rows else None
 
 
+def _f(fields: dict[str, Any], key: str) -> str:
+    val = fields.get(key)
+    if val is None:
+        return ""
+    if isinstance(val, float) and val.is_integer():
+        return str(int(val))
+    return str(val).strip()
+
+
+def _sanitize_email(value: str) -> str:
+    """Strip Salesforce sandbox `.invalid` suffix used to disable outbound mail."""
+    email = (value or "").strip()
+    if email.lower().endswith(".invalid"):
+        email = email[: -len(".invalid")]
+    return email
+
+
+def _whole_number(fields: dict[str, Any], key: str) -> str:
+    """Format ranks / counts that SF often returns as 22.0."""
+    raw = _f(fields, key)
+    if not raw:
+        return ""
+    try:
+        num = float(raw.replace(",", "").strip())
+    except ValueError:
+        return raw
+    if num.is_integer():
+        return str(int(num))
+    return f"{num:g}"
+
+
+def _pct(fields: dict[str, Any], key: str) -> str:
+    raw = _f(fields, key)
+    if not raw:
+        return ""
+    try:
+        num = float(raw.replace("%", "").replace(",", "").strip())
+    except ValueError:
+        return format_spec_percent(raw)
+    if num > 1 or num == 0:
+        if float(num).is_integer():
+            return f"{int(num)}%"
+        return f"{num:g}%"
+    return format_spec_percent(raw)
+
+
+def _money(fields: dict[str, Any], key: str) -> str:
+    return format_currency_usd(_f(fields, key))
+
+
+def _int(fields: dict[str, Any], key: str) -> str:
+    return format_integer_commas(_f(fields, key))
+
+
+def _text(fields: dict[str, Any], key: str) -> str:
+    return normalize_display_casing(_f(fields, key))
+
+
+def _national_builder_name(account_name: str) -> str:
+    """Strip division suffix for header Builder Name on division sheets."""
+    name = (account_name or "").strip()
+    if " - " in name:
+        left = name.split(" - ", 1)[0].strip()
+        core = builder_core_name(left) or left
+        return " ".join(part.capitalize() for part in core.split()) if core else left
+    core = builder_core_name(name) or name
+    return " ".join(part.capitalize() for part in core.split()) if core else name
+
+
 def build_field_values_from_mongo(
     prior: dict[str, Any],
     sfxl_docs: list[dict[str, Any]],
@@ -61,16 +131,9 @@ def build_field_values_from_mongo(
     sheet_type: SheetType = "corporate",
     division_label: str | None = None,
 ) -> dict[str, str]:
-    """
-    Build PDF field values.
-
-    Corporate: same national fields + all division names in Divisions_*.
-    Division: same header / national fields for now; division-only body
-    fields stay empty until that mapping exists. Divisions_* listing is
-    cleared so page 3-4 do not repeat the corporate division roster.
-    """
+    """Map Profile + Account data onto PDF AcroForm logical fields (Liz MVP mapping)."""
     fields = prior.get("fields") or {}
-    builder_name = (
+    account_name = (
         fields.get("Account Name")
         or prior.get("builder_name")
         or ""
@@ -84,73 +147,210 @@ def build_field_values_from_mongo(
             return ""
         return sfxl_get(corp, logical, colmap, headers)
 
-    strategies = fields.get("Builder Strategy") or []
-    if isinstance(strategies, str):
-        strategies = [strategies]
-    strategies = [normalize_display_casing(s) for s in strategies[:4]]
-    while len(strategies) < 4:
-        strategies.append("")
+    strategies: list[str] = []
+    strategy_labels: list[str] = []
+    for i in range(1, 6):
+        strategies.append(_text(fields, f"Growth Strategy {i} Description"))
+        strategy_labels.append(_f(fields, f"Growth Strategy {i}"))
+    if not any(strategies):
+        legacy = fields.get("Builder Strategy") or []
+        if isinstance(legacy, str):
+            legacy = [legacy]
+        legacy = [normalize_display_casing(s) for s in legacy[:5]]
+        while len(legacy) < 5:
+            legacy.append("")
+        strategies = legacy
 
-    # Always compute the corporate division roster. Shared header fields on
-    # pages 3-4 use the same names; division-only body fields stay unmapped.
     div_buckets, total_d, _ = build_divisions_from_sfxl(
-        rows, headers, colmap, builder_name, max_buckets=4
+        rows, headers, colmap, account_name, max_buckets=4
     )
 
-    display_name = builder_name
-    if sheet_type == "division" and division_label:
-        display_name = f"{builder_name} - {division_label}"
+    if sheet_type == "division":
+        builder_header = _national_builder_name(str(account_name))
+        division_header = division_label or ""
+        if not division_header and " - " in str(account_name):
+            division_header = str(account_name).split(" - ", 1)[1].strip()
+    else:
+        builder_header = str(account_name)
+        division_header = ""
 
-    return {
-        "Builder_Name": display_name,
-        "Headquarters": sf("Physical State/Province"),
-        "Website_URL": sf("Website"),
-        "Market_Facing_Position": sf("Type"),
+    headquarters = _f(fields, "Headquarters") or sf("Physical State/Province") or ""
+    # Profile Website__c, then Account.Website (relationship), then SFXL Account row
+    website = (
+        _f(fields, "Website")
+        or _f(fields, "Account Website")
+        or sf("Website")
+        or ""
+    )
+    market_facing = _f(fields, "Market Facing Position") or sf("Type") or ""
+    nam_name = _f(fields, "National Account Manager")
+    # Guard against raw Salesforce Ids landing in the NAM text field
+    if re.fullmatch(r"[a-zA-Z0-9]{15}|[a-zA-Z0-9]{18}", nam_name or ""):
+        nam_name = ""
+    nam_email = _sanitize_email(_f(fields, "NAM Email"))
+    bdm_email = _sanitize_email(_f(fields, "Builder Development Manager Email"))
+    partner_email = _sanitize_email(_f(fields, "HHT Business Partner Email"))
+
+    # Division snapshot column is labeled "Annual Closings" on the PDF but the
+    # AcroForm name is "AC Divisions". Fill closings from SF (blank if none) —
+    # never the division name (that already lives in Builder Division).
+    if sheet_type == "division":
+        ac_divisions = _int(fields, "Annual Closings")
+        regions_value = ""
+    else:
+        ac_divisions = _f(fields, "Operating Divisions")
+        regions_value = _f(fields, "Operating Divisions")
+
+    values: dict[str, str] = {
+        "Builder_Name": builder_header,
+        "Builder Name": builder_header,  # division-page AcroForm name
+        "Builder_Division": division_header,
+        "Headquarters": headquarters,
+        "Website_URL": website,
+        "Market_Facing_Position": market_facing,
         "Date": date.today().strftime("%m/%d/%Y"),
-        "NAM_Name": fields.get("National Account Manager") or "",
-        "NAM_Email": fields.get("NAM Email") or "",
-        "Builder_Rank": fields.get("Builder Rank") or "",
-        "Annual_Closings": format_integer_commas(
-            fields.get("Annual Closings") or ""
-        ),
-        "National_ASP": format_currency_usd(
-            fields.get("National Average Selling Price") or ""
-        ),
-        "Spec_Percent": format_spec_percent(fields.get("Spec Home %") or ""),
-        "Rebate_Structure": normalize_display_casing(
-            fields.get("Rebate Structure") or ""
-        ),
-        "Model_Home_Design_Center_Program": normalize_display_casing(
-            fields.get("Design Center Program") or ""
-        ),
-        "Pricing_Actions": normalize_display_casing(
-            fields.get("2026 Pricing Action Status") or ""
-        ),
-        "National_Pricing": normalize_display_casing(
-            fields.get("National Pricing") or ""
-        ),
-        "Special_Terms": normalize_display_casing(
-            fields.get("Special Terms") or ""
-        ),
-        "GrowthStrat1_Text": strategies[0],
-        "GrowthStrat2_Text": strategies[1],
-        "GrowthStrat3_Text": strategies[2],
-        "GrowthStrat4_Text": strategies[3],
-        "Growth_Strat_1": "Growth Strat 1" if strategies[0] else "",
-        "Growth_Strat_2": "Growth Strat 2" if strategies[1] else "",
-        "Growth_Strat_3": "Growth Strat 3" if strategies[2] else "",
-        "Growth_Strat_4": "Growth Strat 4" if strategies[3] else "",
-        "Divisions_1": div_buckets[0],
-        "Divisions_2": div_buckets[1],
-        "Divisions_3": div_buckets[2],
-        "Divisions_4": div_buckets[3],
-        "Total_D": total_d,
+        "NAM_Name": nam_name,
+        "NAM Name": nam_name,
+        "NAM_Email": nam_email,
+        "NAM Email": nam_email,
+        "Account_SF": str(account_name),
+        "Builder_Rank": _whole_number(fields, "Builder Rank"),
+        "Annual_Closings": _int(fields, "Annual Closings"),
+        "National_ASP": _money(fields, "National Average Selling Price"),
+        "Spec_Percent": format_spec_percent(_f(fields, "Spec Home %")),
+        "Rebate_Structure": _text(fields, "Rebate Structure"),
+        "Model_Home_Design_Center_Program": _text(fields, "Design Center Program"),
+        "Pricing_Actions": _text(fields, "2026 Pricing Action Status"),
+        "National_Pricing": _text(fields, "National Pricing"),
+        "Special_Terms": _text(fields, "Special Terms"),
+        "Ownership_Structure": _f(fields, "Ownership Structure"),
+        "Strategic_Tier": _f(fields, "Strategic Tier"),
+        "Supplier_Status": _f(fields, "Supplier Status"),
+        "Annual_HHT_Units": _int(fields, "Annual HHT Units"),
+        "HHT_Revenue": _money(fields, "HHT Revenue"),
+        "Regions": regions_value,
+        "IR": _pct(fields, "IR"),
+        "ASP_1": _money(fields, "Average Sales Price"),
+        "Average_Sq_Footage": _int(fields, "Average Sq Footage"),
+        "Average_Square_Footage1": _int(fields, "Average Sq Footage"),
+        "Total_Communities": _int(fields, "Total Communities"),
+        "Total_Communities1": _int(fields, "Total Communities"),
+        "AC_Divisions": ac_divisions,
+        "Talking_Points_Architecture": _text(fields, "Architecture and Design"),
+        "Talking_Points_Builder_Executive": _text(fields, "Builder Executive"),
+        "Talking_Points_Operations": _text(fields, "Operations and Purchasing"),
+        "Talking_Points_Sales": _text(fields, "Sales and Marketing"),
+        "BDM_Name": _f(fields, "Builder Development Manager"),
+        "BDM_Email": bdm_email,
+        "Business_Partner_Name": _f(fields, "HHT Business Partner"),
+        "Business_Partner_Email": partner_email,
     }
+
+    for i in range(1, 6):
+        text = strategies[i - 1] if i - 1 < len(strategies) else ""
+        label = strategy_labels[i - 1] if i - 1 < len(strategy_labels) else ""
+        values[f"GrowthStrat{i}_Text"] = text
+        values[f"Growth_Strat_{i}"] = label or (f"Growth Strat {i}" if text else "")
+
+    values["Divisions_1"] = div_buckets[0]
+    values["Divisions_2"] = div_buckets[1]
+    values["Divisions_3"] = div_buckets[2]
+    values["Divisions_4"] = div_buckets[3]
+    values["Total_D"] = total_d
+
+    # Corporate page 2 — Target consumer groups by home series
+    for i in range(1, 5):
+        values[f"Home_Series{i}"] = _f(fields, f"Home Series {i}")
+        values[f"Home_Type{i}"] = _f(fields, f"Home Type {i}")
+        values[f"Percent_of_Home_Sales{i}"] = _pct(
+            fields, f"Percent of Home Sales {i}"
+        )
+        values[f"FP_{i}"] = _f(fields, f"Current FP Offering {i}")
+        values[f"Recco_{i}"] = _f(fields, f"Recommended FP Offering {i}")
+        values[f"Target_Audience_ProfileRow{i}"] = _text(
+            fields, f"Target Audience Profile {i}"
+        )
+        values[f"Builders_Product_PositioningRow{i}"] = _text(
+            fields, f"Builder Product Positioning {i}"
+        )
+
+    # Corporate Top Fireplaces Used table
+    for i in range(1, 11):
+        values[f"Product_SKURow{i}"] = _f(fields, f"Product SKU {i}")
+        values[f"Product_SeriesRow{i}"] = _f(fields, f"Product Series {i}")
+        values[f"Percent_of_MixRow{i}"] = _pct(fields, f"Percent of Mix {i}")
+
+    # Division Home Series Portfolio (Product Type rows = Home Series)
+    for i in range(1, 5):
+        values[f"Product_TypeRow{i}"] = _f(fields, f"Home Series {i}")
+        values[f"Estimate_Percentage_Type{i}"] = _pct(
+            fields, f"Percent of Home Sales {i}"
+        )
+
+    # HHT Fireplaces - Current Use (fireplace models + % units sold)
+    for i in range(1, 7):
+        values[f"Fireplace_Model_{i}"] = _f(fields, f"Fireplace Model {i}")
+        values[f"Percent_of_Units_Sold_{i}"] = _pct(
+            fields, f"Percent of Units Sold {i}"
+        )
+        values[f"Known_Communities_{i}"] = _f(fields, f"Known Communities {i}")
+        values[f"StandardRow{i}"] = _f(fields, f"Standard or Option {i}")
+
+    for i in range(1, 6):
+        values[f"Local_Action_PlanRow{i}"] = _f(fields, f"Local Action Plan {i}")
+        values[f"Completed_YNRow{i}"] = _f(fields, f"Completed {i}")
+        values[f"ToolsRow{i}"] = _f(fields, f"Tools {i}")
+        values[f"Builder{i}"] = _f(fields, f"Builder Competitor {i}")
+        values[f"Threat_Level_Builder{i}"] = _f(
+            fields, f"Builder Competitor {i} Threat Level"
+        )
+
+    return {k: v for k, v in values.items() if v is not None}
 
 
 def safe_filename(name: str) -> str:
     cleaned = re.sub(r"[^\w\-]+", "_", name.strip())
     return cleaned.strip("_") or "gold_sheet"
+
+
+def _try_stamp_logo(
+    prior: dict[str, Any],
+    output_path: Path,
+    *,
+    sheet_type: SheetType = "corporate",
+) -> None:
+    """Download SF logo ContentDocument and stamp into PDF image widgets."""
+    if os.environ.get("DATA_SOURCE", "mongo").strip().lower() != "salesforce":
+        return
+    fields = prior.get("fields") or {}
+    # Liz MVP: corp uses Logo__c; division prefers Corporate_Logo__c.
+    # Salesforce often stores an empty shepherd <img> stub in the unused
+    # field — that string is truthy but has no ContentDocument Id, so we
+    # must parse before falling back (not plain `or`).
+    if sheet_type == "division":
+        logo_keys = ("Corporate Logo", "Logo")
+    else:
+        logo_keys = ("Logo", "Corporate Logo")
+    try:
+        from app.pdf_images import content_document_id_from_logo_html, stamp_png_into_pdf
+        from app.salesforce_client import SalesforceClient
+        from app.sf_config import load_salesforce_settings
+
+        doc_id = None
+        for key in logo_keys:
+            doc_id = content_document_id_from_logo_html(_f(fields, key))
+            if doc_id:
+                break
+        if not doc_id:
+            return
+        client = SalesforceClient(load_salesforce_settings())
+        raw = client.download_content_document(doc_id)
+        if not raw:
+            return
+        stamp_png_into_pdf(output_path, raw, page_indices=None)
+    except Exception:
+        # Logo is best-effort; never fail the whole generate
+        return
 
 
 def generate_pdf(
@@ -170,6 +370,7 @@ def generate_pdf(
     )
     pages = CORPORATE_PAGES if sheet_type == "corporate" else DIVISION_PAGES
     fill_pdf(template_path, values, output_path, page_indices=pages)
+    _try_stamp_logo(prior, output_path, sheet_type=sheet_type)
     return values
 
 
@@ -181,27 +382,31 @@ def generate_division_bundle(
     template_path: Path,
     output_dir: Path,
     year: int,
+    prior_for_division: Callable[[str], dict[str, Any] | None] | None = None,
 ) -> Path:
-    """
-    One PDF per selected division (pages 3-4).
-    Single division -> that PDF path.
-    Multiple -> a zip of those PDFs.
-    """
-    builder = prior.get("builder_name") or prior.get("builder_key") or "builder"
-    base = safe_filename(builder)
+    builder = prior.get("builder_key") or prior.get("builder_name") or "builder"
+    base = safe_filename(str(builder))
     pdf_paths: list[Path] = []
 
     for label in division_labels:
         out_name = f"GS_{base}_{safe_filename(label)}_{year}_division.pdf"
         out_path = output_dir / out_name
-        generate_pdf(
-            prior=prior,
-            sfxl_docs=sfxl_docs,
-            template_path=template_path,
-            output_path=out_path,
-            sheet_type="division",
-            division_label=label,
-        )
+        div_prior = prior
+        if prior_for_division is not None:
+            div_prior = prior_for_division(label) or prior
+        try:
+            generate_pdf(
+                prior=div_prior,
+                sfxl_docs=sfxl_docs,
+                template_path=template_path,
+                output_path=out_path,
+                sheet_type="division",
+                division_label=label,
+            )
+        except PermissionError as exc:
+            raise PermissionError(
+                f"Cannot write {out_name}. Close it if open in Acrobat, then retry."
+            ) from exc
         pdf_paths.append(out_path)
 
     if len(pdf_paths) == 1:

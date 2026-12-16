@@ -1,9 +1,8 @@
 """Single point of contact for builder data.
 
 Routes and fill logic call these methods only.
-MongoDataAccess is the current implementation.
-A SalesforceDataAccess class will use the same methods later.
-Switch with DATA_SOURCE=mongo or DATA_SOURCE=salesforce.
+MongoDataAccess is the local stand-in.
+SalesforceDataAccess is used when DATA_SOURCE=salesforce.
 """
 
 from __future__ import annotations
@@ -51,7 +50,10 @@ class DataAccess(Protocol):
     def list_regions(self, builder_key: str) -> list[dict[str, Any]]: ...
 
     def get_prior_gold_sheet(
-        self, builder_key: str, year: int = 2026
+        self,
+        builder_key: str,
+        year: int = 2026,
+        division_label: str | None = None,
     ) -> dict[str, Any] | None: ...
 
     def get_sfxl_accounts(
@@ -161,8 +163,6 @@ class MongoDataAccess:
         for row in rows:
             account_name = str(row.get("account_name") or "").strip()
             label = str(row.get("region_label") or "").strip()
-            # Keep market divisions even when SF names them
-            # "Builder Corporate - Arizona". Drop HQ-only / corporate-only rows.
             if not label or _is_hq_or_corporate_label(label):
                 continue
             if is_corporate_account_name(account_name) and " - " not in account_name:
@@ -193,7 +193,6 @@ class MongoDataAccess:
         return divisions
 
     def list_regions(self, builder_key: str) -> list[dict[str, Any]]:
-        # Operating divisions only — never corporate / HQ rows.
         rows = list(
             self.db.sfxl_accounts.find(
                 {
@@ -227,8 +226,12 @@ class MongoDataAccess:
         return cleaned
 
     def get_prior_gold_sheet(
-        self, builder_key: str, year: int = 2026
+        self,
+        builder_key: str,
+        year: int = 2026,
+        division_label: str | None = None,
     ) -> dict[str, Any] | None:
+        # Mongo priors are corporate/national only; division_label is ignored.
         return self.db.prior_gold_sheets.find_one(
             {"builder_key": builder_key, "year": year},
             {"_id": 0},
@@ -252,8 +255,14 @@ class MongoDataAccess:
         ]
 
 
-def get_data_access(db: Database) -> DataAccess:
-    source = os.environ.get("DATA_SOURCE", "mongo")
+def get_data_access(db: Database | None = None) -> DataAccess:
+    source = os.environ.get("DATA_SOURCE", "mongo").strip().lower()
     if source == "mongo":
+        if db is None:
+            raise RuntimeError("Mongo database is required when DATA_SOURCE=mongo")
         return MongoDataAccess(db)
+    if source == "salesforce":
+        from app.salesforce_data_access import SalesforceDataAccess
+
+        return SalesforceDataAccess()
     raise RuntimeError(f"Unsupported DATA_SOURCE: {source}")

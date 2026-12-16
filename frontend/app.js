@@ -20,9 +20,11 @@ let sheetType = "corporate";
 let currentDivisions = [];
 
 function displayBuilder(builder) {
+  // Salesforce mode only returns generate-ready builders (have a Profile).
+  // Mongo may still include builders without prior data — keep a short hint.
   return builder.has_prior_gold_sheet
     ? builder.builder_name
-    : `${builder.builder_name} (no prior sheet)`;
+    : `${builder.builder_name} (cannot generate yet)`;
 }
 
 function selectedBuilder() {
@@ -171,14 +173,14 @@ async function chooseBuilder(builderKey) {
   if (sheetType === "corporate") {
     builderNote.textContent = builder.has_prior_gold_sheet
       ? `${builder.region_count} divisions will be listed on the corporate sheet`
-      : "No prior Gold Sheet yet, so a PDF cannot be generated.";
+      : "No Gold Sheet Profile in Salesforce for this builder yet.";
     syncGenerateState();
     return;
   }
 
   builderNote.textContent = builder.has_prior_gold_sheet
     ? `${builder.region_count} divisions for this builder`
-    : "No prior Gold Sheet yet, so a PDF cannot be generated.";
+    : "No Gold Sheet Profile in Salesforce for this builder yet.";
   await loadDivisionsForBuilder();
 }
 
@@ -330,8 +332,15 @@ generateBtn.addEventListener("click", async () => {
       }),
     });
     if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.detail || "Generate failed");
+      const raw = await res.text();
+      let detail = raw;
+      try {
+        const err = JSON.parse(raw);
+        detail = err.detail || raw;
+      } catch {
+        // API sometimes returns plain text (e.g. Internal Server Error)
+      }
+      throw new Error(detail || "Generate failed");
     }
     const blob = await res.blob();
     const disposition = res.headers.get("content-disposition") || "";
